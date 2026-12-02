@@ -1,13 +1,19 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { TZ_COOKIE, normaliseTimeZone } from "@/lib/time";
+import { getProfile } from "@/lib/db/queries";
+import { TZ_COOKIE, isValidTimeZone, normaliseTimeZone } from "@/lib/time";
+
+/** The zone detected in this browser (sf_tz cookie, set by <TimezoneSync />), if any. */
+export async function getBrowserTimeZone(): Promise<string | null> {
+  const value = (await cookies()).get(TZ_COOKIE)?.value;
+  return isValidTimeZone(value) ? value : null;
+}
 
 /**
- * The student's timezone for server rendering. For now this comes from the
- * `sf_tz` cookie set by <TimezoneSync />; from step 2 the profile row is the
- * source of truth and this becomes the fallback. Must render inside <Suspense>.
+ * The student's timezone for server rendering: the one saved on their profile,
+ * else the browser-detected one, else UTC. Must render inside <Suspense>.
  */
 export async function getTimeZone(): Promise<string> {
-  const store = await cookies();
-  return normaliseTimeZone(store.get(TZ_COOKIE)?.value);
+  const [profile, browser] = await Promise.all([getProfile().catch(() => null), getBrowserTimeZone()]);
+  return normaliseTimeZone(profile?.timezone ?? browser);
 }

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { MobileNav } from "@/components/app-shell/mobile-nav";
 import { NavLinks } from "@/components/app-shell/nav-links";
-import { RequireUser } from "@/components/app-shell/require-user";
+import { AppGate } from "@/components/app-shell/require-user";
 import { UserMenu } from "@/components/app-shell/user-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -37,7 +37,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
           <Suspense fallback={<PageSkeleton />}>
-            <RequireUser>{children}</RequireUser>
+            <AppGate>{children}</AppGate>
           </Suspense>
         </main>
       </div>

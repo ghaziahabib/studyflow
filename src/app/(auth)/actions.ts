@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { APP_HOME, safeNextPath } from "@/lib/auth/paths";
+import { isValidTimeZone } from "@/lib/time";
 
 export type AuthFormState = {
   error?: string;
@@ -53,9 +54,14 @@ export async function signup(_prev: AuthFormState, formData: FormData): Promise<
 
   const origin = (await headers()).get("origin") ?? "";
   const supabase = await createClient();
+  // Browser-detected timezone; the sign-up trigger copies it onto the profile.
+  const timezone = formData.get("timezone");
   const { data, error } = await supabase.auth.signUp({
     ...parsed.data,
-    options: { emailRedirectTo: `${origin}/auth/callback` },
+    options: {
+      emailRedirectTo: `${origin}/auth/callback`,
+      data: isValidTimeZone(timezone) ? { timezone } : {},
+    },
   });
 
   if (error) {

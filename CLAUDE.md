@@ -45,22 +45,24 @@ src/
   proxy.ts                    session refresh + /app protection (calls lib/supabase/proxy.ts)
   app/
     page.tsx                  public landing
-    (auth)/login, signup      auth pages; (auth)/actions.ts = login/signup/logout server actions
+    (auth)/                   login, signup pages + actions.ts (login/signup/logout)
     auth/callback/route.ts    email-confirmation link handler (code or token_hash)
-    app/                      authenticated area at /app (layout = sidebar + mobile Sheet)
-      tasks, timetable, past-papers, assistant, settings
+    app/(shell)/              /app pages inside the sidebar shell (AppGate -> onboarding redirect)
+    app/onboarding/           first-run 3-step wizard (own layout, skippable)
   components/
     ui/                       shadcn components (generated; edit sparingly)
-    app-shell/                nav, sidebar, user menu, RequireUser, ComingSoon, PageHeader
-    auth/                     auth form
+    forms/                    useActionForm/useAction (toasts), Field, pill radios, DurationInput
+    app-shell/ auth/ subjects/ tasks/ settings/ onboarding/   feature components
   lib/
-    env.ts / env.server.ts    zod-validated env (public / server-only)
-    supabase/                 client.ts (browser), server.ts (RSC/actions), admin.ts (service role,
-                              server-only), proxy.ts (updateSession)
-    auth/paths.ts             protected-route + safe redirect rules
-    time.ts / time.server.ts  timezone helpers
+    db/types.ts               hand-written Database types (mirror the migrations!)
+    db/queries.ts             server-only reads (session client, React cache)
+    actions/                  "use server" mutations + server.ts helpers + result.ts
+    validation/schemas.ts     zod schemas for every form (tested)
+    dates.ts clock.ts duration.ts task-list.ts labels.ts   pure helpers (tested)
+    supabase/                 client.ts, server.ts, admin.ts (service role, server-only), proxy.ts
+    env.ts / env.server.ts / time.ts / time.server.ts / auth/paths.ts
     scheduler/                (step 3) pure scheduling engine + tests
-supabase/migrations/          (step 2) SQL migrations, RLS policies
+supabase/migrations/          SQL, pasted into the Supabase SQL Editor by hand (idempotent)
 scripts/vitest.mjs            Vitest launcher (fixes Windows lower-case drive-letter bug)
 ```
 
@@ -69,13 +71,17 @@ scripts/vitest.mjs            Vitest launcher (fixes Windows lower-case drive-le
 - **Security:** secrets only on the server. Only `NEXT_PUBLIC_*` reaches the browser. The service-role
   client lives in `server-only` modules and is used only for trusted jobs (demo seeding). Every table has
   RLS scoped to `auth.uid()`. Use `getUser()` (verified), not `getSession()`, for auth decisions.
-- **Mutations:** Server Actions with zod validation at every boundary; return `{ error }` for forms
-  (`useActionState`); then `revalidatePath`/`redirect`.
-- **Auth gating:** proxy redirects signed-out users from `/app/*` to `/login?next=…`; `RequireUser` in
-  the /app layout is defence in depth. Redirect targets go through `safeNextPath`.
+- **Mutations:** Server Actions in `lib/actions/`, session client only, zod-parse FormData, return
+  `ActionResult`; `ok: true` only after a confirmed write. Update/delete must `.select("id")` and require
+  one row (RLS makes other users' rows a silent no-op). Then `revalidateApp()`. UI toasts via `useActionForm`.
+- **Schema:** child rows use composite FKs `(parent_id, user_id)` so they can't point at another user's
+  rows. Weekdays are 0-6, 0 = Sunday (display Monday-first). `date` = calendar day, `time` = local wall
+  clock, `'24:00'` = end of day. New migration = new numbered file + update `lib/db/types.ts`.
+- **Auth gating:** proxy redirects signed-out users from `/app/*` to `/login?next=…`; `AppGate`/`RequireUser`
+  re-check in layouts. Redirect targets go through `safeNextPath`.
 - **Time:** store UTC (`timestamptz`); render in the student's IANA timezone (browser-detected →
-  `sf_tz` cookie now, profile column from step 2). Always pass `timeZone` to `Intl`; never call
-  `toLocaleString()` without one. Use `src/lib/time.ts` helpers. 24-hour clock.
+  `profiles.timezone`, falling back to the `sf_tz` cookie; `getTimeZone()`). Always pass `timeZone` to
+  `Intl`. Client-rendered text must not depend on ICU/locale (hydration): use `formatCalendarDate`.
 - **Engine code is pure:** no I/O, no `Date.now()` inside; pass "now" and the timezone in. Unit-test it.
 - **Tests:** Vitest, `*.test.ts` next to the code. Pure logic (scheduler, parsing, paths, time) must be tested.
 - **UI:** light, clean SaaS look; one accent colour (indigo, `--primary`); rounded-2xl cards, generous
@@ -99,7 +105,7 @@ Env: copy `.env.example` → `.env.local` (git-ignored). Supabase Auth redirect 
 ## Build order
 
 1. [x] Scaffold + auth (Supabase email/password, proxy, app shell, placeholders, timezone detection)
-2. [ ] Schema + data entry (profiles with timezone, subjects, tasks/exams, RLS, forms)
+2. [x] Schema + data entry (profiles, subjects, tasks, availability, blocked time, onboarding, RLS)
 3. [ ] Scheduler engine (pure TS: urgency priority, session splitting, buffer, availability; tests)
 4. [ ] Plan UI + timetable (generate, view week/day, local-time rendering)
 5. [ ] Tracking + adaptive rescheduling (done/missed/partial, reschedule remaining work)

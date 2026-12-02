@@ -4,8 +4,8 @@ An adaptive study planner for Cambridge O Level, AS and A Level students. Add yo
 assignments, deadlines and exams; StudyFlow builds a realistic timetable, leaves room for the
 unexpected, and reschedules when you fall behind. **Plan → Study → Track → Adapt.**
 
-> Work in progress. Step 1 of 8 is done: sign up / log in and the app shell. Other sections show
-> "Coming soon".
+> Work in progress. Steps 1-2 of 8 are done: accounts, onboarding, subjects, tasks, weekly
+> availability and blocked time. Other sections show "Coming soon".
 
 The timetable is produced by a deterministic, unit-tested scheduling engine, never by the AI. The AI
 assistant only turns plain English into tasks (which you confirm) and explains the plan.
@@ -22,7 +22,9 @@ Vitest · deployed on Vercel.
    (Project Settings → API).
 3. In Supabase → Authentication → URL Configuration, set Site URL to `http://localhost:3000` and add
    `http://localhost:3000/auth/callback` to Redirect URLs.
-4. `npm install` then `npm run dev`, and open http://localhost:3000.
+4. In Supabase → SQL Editor, paste and run `supabase/migrations/0001_init.sql` (creates the tables,
+   row-level security policies and the sign-up trigger).
+5. `npm install` then `npm run dev`, and open http://localhost:3000.
 
 | Script              | What it does         |
 | ------------------- | -------------------- |

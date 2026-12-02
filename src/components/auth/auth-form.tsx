@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useDetectedTimeZone } from "@/lib/use-detected-time-zone";
 
 const COPY = {
   login: {
@@ -33,6 +34,7 @@ const COPY = {
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const copy = COPY[mode];
+  const timeZone = useDetectedTimeZone();
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(
     mode === "login" ? login : signup,
     {},
@@ -68,6 +70,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <Suspense fallback={null}>
             <UrlParams />
           </Suspense>
+          {mode === "signup" && timeZone && <input type="hidden" name="timezone" value={timeZone} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
             <Input
