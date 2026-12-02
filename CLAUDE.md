@@ -61,8 +61,9 @@ src/
     dates.ts clock.ts duration.ts task-list.ts labels.ts   pure helpers (tested)
     supabase/                 client.ts, server.ts, admin.ts (service role, server-only), proxy.ts
     env.ts / env.server.ts / time.ts / time.server.ts / auth/paths.ts
-    scheduler/                (step 3) pure scheduling engine + tests
+    scheduler/                pure engine: generatePlan, rescheduleMissed; weights in config.ts
 supabase/migrations/          SQL, pasted into the Supabase SQL Editor by hand (idempotent)
+docs/scheduler.md             how the engine works (algorithm, formula, worked example)
 scripts/vitest.mjs            Vitest launcher (fixes Windows lower-case drive-letter bug)
 ```
 
@@ -106,7 +107,7 @@ Env: copy `.env.example` → `.env.local` (git-ignored). Supabase Auth redirect 
 
 1. [x] Scaffold + auth (Supabase email/password, proxy, app shell, placeholders, timezone detection)
 2. [x] Schema + data entry (profiles, subjects, tasks, availability, blocked time, onboarding, RLS)
-3. [ ] Scheduler engine (pure TS: urgency priority, session splitting, buffer, availability; tests)
+3. [x] Scheduler engine (pure TS: urgency priority, session splitting, buffer, availability; tests)
 4. [ ] Plan UI + timetable (generate, view week/day, local-time rendering)
 5. [ ] Tracking + adaptive rescheduling (done/missed/partial, reschedule remaining work)
 6. [ ] Past papers + dashboard (attempts, scores, Recharts progress)
