@@ -1,24 +1,88 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CalendarDays } from "lucide-react";
-import { ComingSoon } from "@/components/app-shell/coming-soon";
+import { io } from "next/cache";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { WhyThisPlan } from "@/components/plan/why-this-plan";
+import { TimetableView } from "@/components/timetable/timetable-view";
+import { Skeleton } from "@/components/ui/skeleton";
+import { addDays, nowInTimeZone } from "@/lib/dates";
+import { getPlanData, getSessionsBetween } from "@/lib/db/queries";
+import { toPlanInput } from "@/lib/plan/engine-input";
+import { priorityRows } from "@/lib/plan/preview";
+import { parseTimetableParams, timetableHref, weekDates, weekStart } from "@/lib/plan/timetable";
+import { generatePlan } from "@/lib/scheduler";
+import { getTimeZone } from "@/lib/time.server";
 
 export const metadata: Metadata = { title: "Timetable" };
 
-export default function TimetablePage() {
+export default function TimetablePage({ searchParams }: PageProps<"/app/timetable">) {
   return (
     <>
       <PageHeader title="Timetable" description="Your study plan, built around your week." />
-      <ComingSoon
-        icon={CalendarDays}
-        title="Timetable"
-        description="A flexible weekly timetable generated from your tasks."
-        planned={[
-          "Generate a plan that prioritises by urgency and splits big tasks into sessions",
-          "Keep buffer time free for surprises",
-          "Mark sessions done or missed and reschedule automatically",
-        ]}
-      />
+      <Suspense fallback={<TimetableSkeleton />}>
+        <TimetableData searchParams={searchParams} />
+      </Suspense>
     </>
+  );
+}
+
+async function TimetableData({ searchParams }: { searchParams: PageProps<"/app/timetable">["searchParams"] }) {
+  const [params, timeZone] = await Promise.all([searchParams, getTimeZone()]);
+  // "Now" must be read at request time, never captured in a prerender.
+  await io();
+  const now = nowInTimeZone(timeZone);
+  const today = now.date;
+
+  const { view, date } = parseTimetableParams(params, today);
+  const days = view === "day" ? [date] : weekDates(weekStart(date));
+  const [sessions, planData] = await Promise.all([
+    getSessionsBetween(days[0], days[days.length - 1]),
+    getPlanData(today),
+  ]);
+
+  // "Why this plan?" uses the engine's priority scores for the current data.
+  // It's pure and fast, so it's simply recomputed on each visit.
+  const priorities = priorityRows(generatePlan(toPlanInput(planData, today, now.time)).priorities, planData);
+
+  const step = view === "day" ? 1 : 7;
+  const links = {
+    prev: timetableHref(view, addDays(date, -step), today),
+    next: timetableHref(view, addDays(date, step), today),
+    today: timetableHref(view, today, today),
+    week: timetableHref("week", date, today),
+    day: timetableHref("day", view === "day" ? date : days.includes(today) ? today : days[0], today),
+  };
+
+  return (
+    <div className="flex flex-col gap-8">
+      <TimetableView
+        view={view}
+        days={days}
+        today={today}
+        sessions={sessions}
+        blocked={planData.blocked}
+        tasks={planData.tasks}
+        subjects={planData.subjects}
+        links={links}
+        isCurrentPeriod={days.includes(today)}
+      />
+      <WhyThisPlan rows={priorities} />
+    </div>
+  );
+}
+
+function TimetableSkeleton() {
+  return (
+    <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading timetable">
+      <div className="flex gap-2">
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="ml-auto h-9 w-72" />
+      </div>
+      <div className="grid gap-2 md:grid-cols-7">
+        {Array.from({ length: 7 }, (_, i) => (
+          <Skeleton key={i} className="h-48 rounded-lg" />
+        ))}
+      </div>
+    </div>
   );
 }

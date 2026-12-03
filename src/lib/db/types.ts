@@ -1,5 +1,5 @@
 /**
- * Database types, mirroring supabase/migrations/0001_init.sql by hand, in the
+ * Database types, mirroring supabase/migrations/*.sql by hand, in the
  * shape Supabase's generator produces, so `createClient<Database>()` types
  * every query. Keep in sync with the migrations.
  *
@@ -106,8 +106,25 @@ export type StudySession = {
   status: SessionStatus;
   actual_minutes: number | null;
   notes: string | null;
+  /** Kind of study; planned sessions copy their task's type. */
+  type: TaskType;
   plan_batch_id: string | null;
 } & Timestamps;
+
+/** One saved plan (append-only). Its id is generated with the preview. */
+export type PlanBatch = {
+  id: string;
+  user_id: string;
+  plan_start: string;
+  sessions_added: number;
+  sessions_removed: number;
+  created_at: string;
+};
+
+/** What save_plan() returns. */
+export type SavePlanResult =
+  | { status: "saved"; added: number; removed: number }
+  | { status: "duplicate" };
 
 export type PastPaper = {
   id: string;
@@ -154,9 +171,20 @@ export type Database = {
       >;
       past_papers: Table<PastPaper, "user_id" | "subject_id" | "paper_code">;
       ai_usage: Table<AiUsage, "user_id">;
+      plan_batches: Table<PlanBatch, "id" | "user_id" | "plan_start">;
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      save_plan: {
+        Args: {
+          p_batch_id: string;
+          p_today: string;
+          p_now: string;
+          p_sessions: { task_id: string; date: string; start_time: string; duration_minutes: number }[];
+        };
+        Returns: SavePlanResult;
+      };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

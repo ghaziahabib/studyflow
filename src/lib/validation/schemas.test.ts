@@ -5,6 +5,8 @@ import {
   fieldErrors,
   formValues,
   profileSchema,
+  savePlanSchema,
+  sessionSchema,
   studyLimitsSchema,
   subjectSchema,
   taskSchema,
@@ -170,5 +172,52 @@ describe("blockedEventSchema", () => {
     const r = blockedEventSchema.safeParse({ title: "Match", kind: "sport", repeat: "once" });
     expect(r.success).toBe(false);
     if (!r.success) expect(Object.keys(fieldErrors(r.error)).sort()).toEqual(["end_time", "event_date", "start_time"]);
+  });
+});
+
+describe("sessionSchema", () => {
+  const base = { task_id: SUBJECT_ID, date: "2026-12-08", start_time: "16:00", dur_hours: "1", dur_minutes: "15", type: "past_paper" };
+
+  it("builds a session, combining the duration and reading the fixed checkbox", () => {
+    expect(sessionSchema.parse({ ...base, is_fixed: "on", notes: " " })).toEqual({
+      task_id: SUBJECT_ID, date: "2026-12-08", start_time: "16:00", type: "past_paper",
+      is_fixed: true, notes: null, duration_minutes: 75,
+    });
+    expect(sessionSchema.parse(base).is_fixed).toBe(false); // unticked checkboxes aren't posted
+  });
+
+  it("rejects a missing task, a zero duration and sessions past midnight", () => {
+    const missing = sessionSchema.safeParse({ ...base, task_id: "" });
+    expect(missing.success).toBe(false);
+    if (!missing.success) expect(fieldErrors(missing.error).task_id).toBe("Choose a task.");
+
+    const zero = sessionSchema.safeParse({ ...base, dur_hours: "0", dur_minutes: "0" });
+    expect(zero.success).toBe(false);
+    if (!zero.success) expect(fieldErrors(zero.error).dur_hours).toMatch(/between 5 minutes/);
+
+    const late = sessionSchema.safeParse({ ...base, start_time: "23:30", dur_hours: "1", dur_minutes: "0" });
+    expect(late.success).toBe(false);
+    if (!late.success) expect(fieldErrors(late.error).dur_hours).toBe("A session must end by midnight.");
+  });
+});
+
+describe("savePlanSchema", () => {
+  const batchId = "9b2f6a3e-1c4d-4e5f-8a7b-0c1d2e3f4a5b";
+  it("accepts a previewed plan and normalises times", () => {
+    const r = savePlanSchema.parse({
+      batchId,
+      sessions: [{ taskId: SUBJECT_ID, date: "2026-12-08", start: "16:00:00", durationMinutes: 45 }],
+    });
+    expect(r.sessions[0].start).toBe("16:00");
+  });
+
+  it("rejects bad ids, dates and durations", () => {
+    expect(savePlanSchema.safeParse({ batchId: "nope", sessions: [] }).success).toBe(false);
+    const bad = (s: object) =>
+      savePlanSchema.safeParse({ batchId, sessions: [{ taskId: SUBJECT_ID, date: "2026-12-08", start: "16:00", durationMinutes: 45, ...s }] }).success;
+    expect(bad({ date: "2026-02-30" })).toBe(false);
+    expect(bad({ start: "25:00" })).toBe(false);
+    expect(bad({ durationMinutes: 0 })).toBe(false);
+    expect(bad({ taskId: "x" })).toBe(false);
   });
 });

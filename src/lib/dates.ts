@@ -25,8 +25,31 @@ export function todayInTimeZone(timeZone: string, now: Date = new Date()): strin
   }).format(now);
 }
 
+/**
+ * The student's local date and wall-clock time ("HH:MM") right now. Used by
+ * the planner so nothing is scheduled in the past. Server-side only (Intl).
+ */
+export function nowInTimeZone(timeZone: string, now: Date = new Date()): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+}
+
 function toUtcMs(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
+}
+
+/** Calendar arithmetic: addDays("2026-12-31", 1) = "2027-01-01". */
+export function addDays(date: string, days: number): string {
+  return new Date(toUtcMs(date) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** Whole days from `from` to `to` (negative if `to` is earlier). */

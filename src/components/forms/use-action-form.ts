@@ -26,7 +26,7 @@ export function useActionForm<T>(
         if (!result) return; // the action redirected; Next is navigating
         if (result.ok) {
           setErrors({});
-          toast.success(result.message);
+          notifySuccess(result);
           onSuccess?.(result);
         } else {
           setErrors(result.fieldErrors ?? {});
@@ -54,7 +54,7 @@ export function useAction() {
         const result = await action();
         if (!result) return; // the action redirected; Next is navigating
         if (result.ok) {
-          toast.success(result.message);
+          notifySuccess(result);
           onSuccess?.();
         } else {
           toast.error(result.error);
@@ -67,6 +67,11 @@ export function useAction() {
   }
 
   return { run, pending };
+}
+
+function notifySuccess(result: { message: string; warning?: string }) {
+  if (result.warning) toast.warning(result.message, { description: result.warning, duration: 8000 });
+  else toast.success(result.message);
 }
 
 function isNextRedirect(error: unknown): boolean {

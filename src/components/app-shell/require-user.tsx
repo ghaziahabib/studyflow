@@ -42,9 +42,9 @@ export function DatabaseSetupNeeded() {
       </span>
       <h1 className="mt-4 text-lg font-semibold">The database isn&apos;t set up yet</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Open the Supabase SQL Editor, paste the contents of{" "}
-        <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/0001_init.sql</code>, run it, then
-        reload this page.
+        Open the Supabase SQL Editor and run each file in{" "}
+        <code className="rounded bg-muted px-1 py-0.5 text-xs">supabase/migrations/</code> in order (0001, 0002, …),
+        then reload this page.
       </p>
     </div>
   );

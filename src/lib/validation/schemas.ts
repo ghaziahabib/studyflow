@@ -276,3 +276,46 @@ export const blockedEventSchema = z
     };
   })
   .superRefine(endAfterStart);
+
+// ---------------------------------------------------------------------------
+// Study sessions
+// ---------------------------------------------------------------------------
+
+/** Add/edit session form. The subject comes from the task, so it isn't posted. */
+export const sessionSchema = z
+  .object({
+    task_id: z.preprocess(blankToUndefined, z.uuid({ error: "Choose a task." })),
+    date: requiredDate("Date"),
+    start_time: clockTime("Start time"),
+    dur_hours: int("Hours", 0, 10),
+    dur_minutes: int("Minutes", 0, 59),
+    type: z.enum(TASK_TYPES, { error: "Choose a type." }),
+    is_fixed: checkbox,
+    notes: optionalText("Notes", 2000),
+  })
+  .transform(({ dur_hours, dur_minutes, ...rest }) => ({
+    ...rest,
+    duration_minutes: dur_hours * 60 + dur_minutes,
+  }))
+  .superRefine((v, ctx) => {
+    if (v.duration_minutes < 5 || v.duration_minutes > 600) {
+      ctx.addIssue({ code: "custom", path: ["dur_hours"], message: "Duration must be between 5 minutes and 10 hours." });
+    } else if (minutesOfDay(v.start_time) + v.duration_minutes > 24 * 60) {
+      ctx.addIssue({ code: "custom", path: ["dur_hours"], message: "A session must end by midnight." });
+    }
+  });
+
+/** The sessions of a previewed plan, sent back when the student saves it. */
+export const savePlanSchema = z.object({
+  batchId: z.uuid(),
+  sessions: z
+    .array(
+      z.object({
+        taskId: z.uuid(),
+        date: z.string().refine(isIsoDate),
+        start: z.string().refine(isClockTime).transform((v) => v.slice(0, 5)),
+        durationMinutes: z.number().int().min(5).max(600),
+      }),
+    )
+    .max(1000),
+});

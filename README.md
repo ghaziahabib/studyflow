@@ -22,8 +22,8 @@ Vitest · deployed on Vercel.
    (Project Settings → API).
 3. In Supabase → Authentication → URL Configuration, set Site URL to `http://localhost:3000` and add
    `http://localhost:3000/auth/callback` to Redirect URLs.
-4. In Supabase → SQL Editor, paste and run `supabase/migrations/0001_init.sql` (creates the tables,
-   row-level security policies and the sign-up trigger).
+4. In Supabase → SQL Editor, paste and run each file in `supabase/migrations/` in order: `0001_init.sql`
+   (tables, row-level security, sign-up trigger), then `0002_plans.sql` (saving generated plans).
 5. `npm install` then `npm run dev`, and open http://localhost:3000.
 
 | Script              | What it does         |

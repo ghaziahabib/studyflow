@@ -22,12 +22,15 @@ export function ConfirmDelete({
   description,
   action,
   label,
+  onDeleted,
 }: {
   title: string;
   description: React.ReactNode;
   action: () => Promise<ActionResult>;
   /** Accessible label for the icon button, e.g. "Delete Physics". */
   label: string;
+  /** Called after a confirmed delete, e.g. to close a surrounding dialog. */
+  onDeleted?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const { run, pending } = useAction();
@@ -47,7 +50,12 @@ export function ConfirmDelete({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           {/* A plain button (not AlertDialogAction) so the dialog stays open until the delete is confirmed. */}
-          <Button variant="destructive" disabled={pending} onClick={() => run(action, () => setOpen(false))}>
+          <Button variant="destructive" disabled={pending} onClick={() =>
+              run(action, () => {
+                setOpen(false);
+                onDeleted?.();
+              })
+            }>
             {pending && <Loader2 className="animate-spin" aria-hidden />}
             Delete
           </Button>

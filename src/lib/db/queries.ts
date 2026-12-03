@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
-import type { AvailabilitySlot, BlockedEvent, Profile, Subject, Task } from "@/lib/db/types";
+import type { AvailabilitySlot, BlockedEvent, PastPaper, Profile, StudySession, Subject, Task } from "@/lib/db/types";
+import type { PlanData } from "@/lib/plan/engine-input";
 
 /**
  * Read queries for Server Components. All use the student's session client,
@@ -14,7 +15,7 @@ import type { AvailabilitySlot, BlockedEvent, Profile, Subject, Task } from "@/l
 export class DatabaseNotReadyError extends Error {
   constructor() {
     super(
-      "The database tables don't exist yet. Run supabase/migrations/0001_init.sql in the Supabase SQL Editor, then reload.",
+      "The database isn't fully set up. Run the files in supabase/migrations in order in the Supabase SQL Editor, then reload.",
     );
     this.name = "DatabaseNotReadyError";
   }
@@ -77,5 +78,38 @@ export const getBlockedEvents = cache(async (): Promise<BlockedEvent[]> => {
   if (error) fail(error, "blocked events");
   return data;
 });
+
+/** Sessions on dates from `from` to `to` inclusive (`to` omitted: no end), in time order. */
+export const getSessionsBetween = cache(async (from: string, to?: string): Promise<StudySession[]> => {
+  const supabase = await createClient();
+  let query = supabase.from("study_sessions").select("*").gte("date", from);
+  if (to) query = query.lte("date", to);
+  const { data, error } = await query.order("date").order("start_time").order("id");
+  if (error) fail(error, "study sessions");
+  return data;
+});
+
+export const getPastPaperScores = cache(
+  async (): Promise<Pick<PastPaper, "subject_id" | "marks" | "total_marks">[]> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from("past_papers").select("subject_id, marks, total_marks");
+    if (error) fail(error, "past papers");
+    return data;
+  },
+);
+
+/** Everything the scheduler needs for a plan starting `today`. */
+export async function getPlanData(today: string): Promise<PlanData> {
+  const [profile, subjects, tasks, availability, blocked, sessions, pastPapers] = await Promise.all([
+    getProfile(),
+    getSubjects(),
+    getTasks(),
+    getAvailability(),
+    getBlockedEvents(),
+    getSessionsBetween(today),
+    getPastPaperScores(),
+  ]);
+  return { profile, subjects, tasks, availability, blocked, sessions, pastPapers };
+}
 
 export { getCurrentUser };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findOverlap, formatTimeRange, isClockTime, minutesOfDay, rangeMinutes, rangesOverlap } from "./clock";
-import { daysBetween, formatCalendarDate, isIsoDate, relativeDays, todayInTimeZone, weekdayOf } from "./dates";
+import { addDays, daysBetween, formatCalendarDate, isIsoDate, nowInTimeZone, relativeDays, todayInTimeZone, weekdayOf } from "./dates";
 import { formatMinutes, splitMinutes } from "./duration";
 
 describe("dates", () => {
@@ -8,6 +8,18 @@ describe("dates", () => {
     expect(isIsoDate("2027-05-10")).toBe(true);
     expect(isIsoDate("2027-02-30")).toBe(false);
     expect(isIsoDate("10/05/2027")).toBe(false);
+  });
+
+  it("gives the local date and time in the student's timezone", () => {
+    const now = new Date("2026-12-03T21:30:00Z");
+    expect(nowInTimeZone("Europe/London", now)).toEqual({ date: "2026-12-03", time: "21:30" });
+    expect(nowInTimeZone("Asia/Karachi", now)).toEqual({ date: "2026-12-04", time: "02:30" });
+    expect(nowInTimeZone("UTC", new Date("2026-12-03T00:05:00Z"))).toEqual({ date: "2026-12-03", time: "00:05" });
+  });
+
+  it("adds days across months and years", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
   });
 
   it("computes today in the student's timezone", () => {

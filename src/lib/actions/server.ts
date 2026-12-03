@@ -11,7 +11,7 @@ import type { ActionResult } from "./result";
  * student's own session client (never the service role), so RLS applies.
  */
 
-type SessionContext = {
+export type SessionContext = {
   supabase: Awaited<ReturnType<typeof createClient>>;
   userId: string;
 };

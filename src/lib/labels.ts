@@ -1,4 +1,4 @@
-import type { BlockedKind, Level, TaskStatus, TaskType } from "@/lib/db/types";
+import type { BlockedKind, Level, SessionStatus, TaskStatus, TaskType } from "@/lib/db/types";
 
 /** Display order Monday-first; values are 0 = Sunday (JS getDay / DB). */
 export const WEEKDAYS = [
@@ -33,6 +33,13 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "To do",
   in_progress: "In progress",
   done: "Done",
+};
+
+export const SESSION_STATUS_LABELS: Record<SessionStatus, string> = {
+  planned: "Planned",
+  completed: "Done",
+  partial: "Partly done",
+  missed: "Missed",
 };
 
 export const BLOCKED_KIND_LABELS: Record<BlockedKind, string> = {
