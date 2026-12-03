@@ -319,3 +319,43 @@ export const savePlanSchema = z.object({
     )
     .max(1000),
 });
+
+// ---------------------------------------------------------------------------
+// Tracking & rescheduling
+// ---------------------------------------------------------------------------
+
+export const markSessionSchema = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(["planned", "completed", "partial", "missed"]),
+    actualMinutes: z.number().int().min(1, "Enter at least 1 minute.").max(600).nullable().default(null),
+    note: z.string().trim().max(500, "Keep the note under 500 characters.").nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    if (v.status === "partial" && v.actualMinutes === null) {
+      ctx.addIssue({ code: "custom", path: ["actualMinutes"], message: "How many minutes did you study?" });
+    }
+  });
+
+const sessionTimes = {
+  date: z.string().refine(isIsoDate),
+  start: z.string().refine(isClockTime).transform((v) => v.slice(0, 5)),
+  durationMinutes: z.number().int().min(5).max(600),
+};
+
+/** A previewed reschedule, sent back when the student applies it. */
+export const applyRescheduleSchema = z.object({
+  batchId: z.uuid(),
+  add: z.array(z.object({ taskId: z.uuid(), ...sessionTimes })).max(500),
+  move: z.array(z.object({ id: z.uuid(), ...sessionTimes })).max(500),
+  remove: z.array(z.uuid()).max(500),
+  handled: z.array(z.uuid()).max(500),
+  blockToday: z.boolean(),
+});
+
+export const extraEstimateSchema = z.object({
+  taskId: z.uuid(),
+  minutes: z.number().int().min(5, "Add at least 5 minutes.").max(3000, "That's more than 50 hours."),
+});
+
+export const confidenceSchema = z.object({ taskId: z.uuid(), confidence: z.number().int().min(1).max(5) });

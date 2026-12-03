@@ -5,16 +5,20 @@ import Link from "next/link";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GeneratePlanButton } from "@/components/plan/generate-plan-button";
+import { CantStudyTodayButton } from "@/components/plan/reschedule";
+import { SessionQuickActions } from "@/components/tracking/session-quick-actions";
 import { isAllDay, minutesOfDay } from "@/lib/clock";
 import { formatCalendarDate } from "@/lib/dates";
 import type { BlockedEvent, StudySession, Subject, Task } from "@/lib/db/types";
 import { formatMinutes } from "@/lib/duration";
+import { hasStarted } from "@/lib/plan/engine-input";
 import { blockedOn, sessionsOn, timetableHref, type TimetableView as View } from "@/lib/plan/timetable";
 import { cn } from "@/lib/utils";
 import { SessionDialog } from "./session-dialog";
 import { BlockedBlock, SessionCard } from "./timetable-items";
 
-type Links = { prev: string; next: string; today: string; week: string; day: string };
+export type ViewLinks = { week: string; day: string; history: string };
+type Links = ViewLinks & { prev: string; next: string; today: string };
 
 type DialogState = { session?: StudySession; date: string } | null;
 
@@ -22,6 +26,7 @@ export function TimetableView({
   view,
   days,
   today,
+  nowTime,
   sessions,
   blocked,
   tasks,
@@ -29,10 +34,12 @@ export function TimetableView({
   links,
   isCurrentPeriod,
 }: {
-  view: View;
+  view: Exclude<View, "history">;
   /** The dates shown: 7 (Monday first) for the week view, 1 for the day view. */
   days: string[];
   today: string;
+  /** Current local time: sessions that have started get Done / Partly / Missed actions. */
+  nowTime: string;
   sessions: StudySession[];
   blocked: BlockedEvent[];
   tasks: Task[];
@@ -71,6 +78,15 @@ export function TimetableView({
                 subject={subjectById.get(item.session.subject_id)}
                 onSelect={() => setDialog({ session: item.session, date })}
                 size={size}
+                actions={
+                  hasStarted(item.session, today, nowTime) ? (
+                    <SessionQuickActions
+                      session={item.session}
+                      taskTitle={taskById.get(item.session.task_id)?.title ?? "this session"}
+                      size={size}
+                    />
+                  ) : undefined
+                }
               />
             </li>
           ),
@@ -106,17 +122,11 @@ export function TimetableView({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="View">
-            <ViewLink href={links.week} active={view === "week"}>
-              Week
-            </ViewLink>
-            <ViewLink href={links.day} active={view === "day"}>
-              Day
-            </ViewLink>
-          </div>
+          <ViewSwitcher view={view} links={links} />
           <Button variant="outline" onClick={() => setDialog({ date: addDate })}>
             <Plus aria-hidden /> Add session
           </Button>
+          <CantStudyTodayButton />
           <GeneratePlanButton />
         </div>
       </div>
@@ -215,6 +225,23 @@ function DayHeading({ date, today, href, wide = false }: { date: string; today: 
         {isToday && " · Today"}
       </span>
     </Link>
+  );
+}
+
+/** Week / Day / History tabs (links, so each view has its own URL). */
+export function ViewSwitcher({ view, links }: { view: View; links: ViewLinks }) {
+  return (
+    <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="View">
+      <ViewLink href={links.week} active={view === "week"}>
+        Week
+      </ViewLink>
+      <ViewLink href={links.day} active={view === "day"}>
+        Day
+      </ViewLink>
+      <ViewLink href={links.history} active={view === "history"}>
+        History
+      </ViewLink>
+    </div>
   );
 }
 

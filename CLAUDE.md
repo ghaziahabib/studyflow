@@ -53,7 +53,8 @@ src/
     ui/                       shadcn components (generated; edit sparingly)
     forms/                    useActionForm/useAction (toasts), Field, pill radios, DurationInput
     app-shell/ auth/ subjects/ tasks/ settings/ onboarding/   feature components
-    plan/ timetable/          generate+preview dialog, "Why this plan?", week/day view, session dialog
+    plan/ timetable/          generate+preview, reschedule banner/dialog, week/day/history views
+    tracking/                 Done/Partly/Missed quick actions (+ follow-up), "Did you do these?" tray
   lib/
     db/types.ts               hand-written Database types (mirror the migrations!)
     db/queries.ts             server-only reads (session client, React cache)
@@ -63,7 +64,8 @@ src/
     supabase/                 client.ts, server.ts, admin.ts (service role, server-only), proxy.ts
     env.ts / env.server.ts / time.ts / time.server.ts / auth/paths.ts
     scheduler/                pure engine: generatePlan, rescheduleMissed; weights in config.ts
-    plan/                     DB rows <-> engine (engine-input), preview model, timetable helpers (tested)
+    plan/                     DB rows <-> engine (engine-input), preview + reschedule-view models,
+                              timetable helpers (tested)
 supabase/migrations/          SQL, pasted into the Supabase SQL Editor by hand, in order (idempotent)
 docs/scheduler.md             how the engine works (algorithm, formula, worked example)
 scripts/vitest.mjs            Vitest launcher (fixes Windows lower-case drive-letter bug)
@@ -79,6 +81,10 @@ scripts/vitest.mjs            Vitest launcher (fixes Windows lower-case drive-le
   one row (RLS makes other users' rows a silent no-op). Then `revalidateApp()`. UI toasts via `useActionForm`.
 - **Plans:** preview first (no write), then `save_plan()` RPC: one transaction, idempotent per `plan_batch_id`,
   replaces only future flexible auto sessions (= `isFlexibleFutureSession`). Manual/fixed/done/past never move.
+- **Tracking:** `mark_session()` RPC keeps `tasks.minutes_completed` in step (adds only the difference, so
+  re-mark/undo never double counts). Never auto-mark missed: unmarked past sessions are *assumed done* in
+  `toPlanInput`. Reschedules go through `apply_reschedule()` (same lock/batch rules as `save_plan`);
+  handled missed/partial rows get `replanned = true`, which clears the "plan needs adjusting" banner.
 - **Schema:** child rows use composite FKs `(parent_id, user_id)` so they can't point at another user's
   rows. Weekdays are 0-6, 0 = Sunday (display Monday-first). `date` = calendar day, `time` = local wall
   clock, `'24:00'` = end of day. New migration = new numbered file + update `lib/db/types.ts`.
@@ -113,7 +119,7 @@ Env: copy `.env.example` → `.env.local` (git-ignored). Supabase Auth redirect 
 2. [x] Schema + data entry (profiles, subjects, tasks, availability, blocked time, onboarding, RLS)
 3. [x] Scheduler engine (pure TS: urgency priority, session splitting, buffer, availability; tests)
 4. [x] Plan UI + timetable (generate, view week/day, local-time rendering)
-5. [ ] Tracking + adaptive rescheduling (done/missed/partial, reschedule remaining work)
+5. [x] Tracking + adaptive rescheduling (done/missed/partial, reschedule remaining work)
 6. [ ] Past papers + dashboard (attempts, scores, Recharts progress)
 7. [ ] AI assistant (NL → structured task with confirm step; explain-the-plan with our data)
 8. [ ] Demo account + polish + deploy (seed via service role, Vercel env, README)

@@ -15,8 +15,14 @@
  *   normal planner, still spreading the affected tasks one session per day
  *   (two if a deadline needs it).
  *
+ * Flexible sessions that no longer fit the student's week (a new blocked
+ * event such as a family function, a new rest day, changed study times) are
+ * "displaced": their work is re-placed the same way as missed work, and they
+ * show up in the diff as moved.
+ *
  * Fixed and manual sessions never move in either stage.
  */
+import { weekdayOf } from "../dates";
 import { formatMinutes } from "../duration";
 import { PLANNING } from "./config";
 import { shortDate } from "./explain";
@@ -25,6 +31,7 @@ import { compareStrings, toMinutes } from "./intervals";
 import { placeGreedy, placeSpread, prepare, toProposedSessions, toUnschedulable } from "./plan";
 import type {
   ExistingSession,
+  PlanInput,
   ProposedSession,
   RescheduleInput,
   RescheduleResult,
@@ -38,6 +45,45 @@ export function isFlexibleFutureSession(s: ExistingSession, today: string, nowTi
   if (s.date > today) return true;
   if (s.date < today) return false;
   return !nowTime || toMinutes(s.start) >= toMinutes(nowTime);
+}
+
+/**
+ * Why a session no longer fits the student's week, or null if it still fits:
+ * the name of a blocked event it overlaps, "a rest day", or "outside your
+ * study times".
+ */
+export function clashReason(
+  s: ExistingSession,
+  input: Pick<PlanInput, "profile" | "availability" | "blocked">,
+): string | null {
+  const weekday = weekdayOf(s.date);
+  const start = toMinutes(s.start);
+  const end = start + s.durationMinutes;
+  if (input.profile.restDays.includes(weekday)) return "a rest day";
+  const block = input.blocked
+    .filter((b) => (b.weekday === weekday || b.date === s.date) && start < toMinutes(b.end) && toMinutes(b.start) < end)
+    .sort((a, b) => toMinutes(a.start) - toMinutes(b.start) || compareStrings(a.id, b.id))[0];
+  if (block) return block.title;
+  const inSlot = input.availability.some(
+    (a) => a.weekday === weekday && toMinutes(a.start) <= start && end <= toMinutes(a.end),
+  );
+  return inSlot ? null : "outside your study times";
+}
+
+export type DisplacedSession = { session: ExistingSession; reason: string };
+
+/** Flexible future sessions that clash with the student's week as it is now. */
+export function displacedSessions(input: PlanInput): DisplacedSession[] {
+  return input.existingSessions
+    .filter((s) => isFlexibleFutureSession(s, input.today, input.nowTime))
+    .map((session) => ({ session, reason: clashReason(session, input) }))
+    .filter((d): d is DisplacedSession => d.reason !== null)
+    .sort(
+      (a, b) =>
+        compareStrings(a.session.date, b.session.date) ||
+        toMinutes(a.session.start) - toMinutes(b.session.start) ||
+        compareStrings(a.session.id, b.session.id),
+    );
 }
 
 /** Minutes a missed or partial session left undone. */
@@ -57,26 +103,47 @@ export function rescheduleMissed(input: RescheduleInput): RescheduleResult {
   const affected = new Set(missed.map((s) => s.taskId));
 
   const flexible = input.existingSessions.filter((s) => isFlexibleFutureSession(s, today, nowTime));
+  const displaced = displacedSessions(input);
+  const displacedSet = new Set(displaced.map((d) => d.session));
+  const stay = flexible.filter((s) => !displacedSet.has(s));
   const isKept = (s: ExistingSession) => isKeptSession(s, today);
   const protectedCount = input.existingSessions.filter(
     (s) => s.status === "planned" && s.date >= today && (s.isFixed || s.source === "manual"),
   ).length;
+  const common = { missed, unfinished, displaced, protectedCount, taskTitles: titles(input) };
 
-  // Stage 1: slot uncovered work into gaps, moving nothing.
+  // Nothing to adjust: don't touch the plan at all.
+  if ((missed.length === 0 || unfinished === 0) && displaced.length === 0) {
+    const diff = { added: [], moved: [], removed: [], unchanged: flexible.length };
+    return {
+      strategy: "gaps",
+      diff,
+      unfinishedMinutes: unfinished,
+      unschedulable: [],
+      explanation: explain({ ...common, strategy: "gaps", ...diff, unschedulable: [] }),
+    };
+  }
+
+  // Stage 1: slot uncovered work (missed, and displaced sessions') into gaps,
+  // leaving every other session where it is.
   const gaps = prepare(input, {
-    keep: (s) => isKept(s) || flexible.includes(s),
+    keep: (s) => isKept(s) || stay.includes(s),
     maxPerDay: () => PLANNING.spreadSessionsPerTaskPerDay,
   });
   placeSpread(gaps);
   const gapsLeftover = toUnschedulable(gaps);
   if (!gapsLeftover.some((u) => u.kind === "not_enough_time")) {
-    const added = toProposedSessions(gaps);
+    const found = diffSessions(
+      displaced.map((d) => d.session),
+      toProposedSessions(gaps),
+    );
+    const diff = { ...found, unchanged: found.unchanged + stay.length };
     return {
       strategy: "gaps",
-      diff: { added, moved: [], removed: [], unchanged: flexible.length },
+      diff,
       unfinishedMinutes: unfinished,
       unschedulable: gapsLeftover,
-      explanation: explain({ missed, unfinished, strategy: "gaps", added, moved: [], removed: [], unschedulable: gapsLeftover, protectedCount, taskTitles: titles(input) }),
+      explanation: explain({ ...common, strategy: "gaps", ...diff, unschedulable: gapsLeftover }),
     };
   }
 
@@ -100,7 +167,7 @@ export function rescheduleMissed(input: RescheduleInput): RescheduleResult {
     diff,
     unfinishedMinutes: unfinished,
     unschedulable,
-    explanation: explain({ missed, unfinished, strategy: "replan", ...diff, unschedulable, protectedCount, taskTitles: titles(input) }),
+    explanation: explain({ ...common, strategy: "replan", ...diff, unschedulable }),
   };
 }
 
@@ -179,6 +246,7 @@ function plural(n: number, word: string): string {
 function explain(args: {
   missed: ExistingSession[];
   unfinished: number;
+  displaced: DisplacedSession[];
   strategy: "gaps" | "replan";
   added: ProposedSession[];
   moved: SessionMove[];
@@ -187,28 +255,28 @@ function explain(args: {
   protectedCount: number;
   taskTitles: Map<string, string>;
 }): string {
-  const { missed, unfinished, strategy, added, moved, removed, unschedulable, protectedCount, taskTitles } = args;
-  if (missed.length === 0 || unfinished === 0) {
-    return "There was no unfinished work from missed sessions, so your plan stays as it is.";
+  const { missed, unfinished, displaced, strategy, added, moved, removed, unschedulable, protectedCount, taskTitles } = args;
+  const hasMissed = missed.length > 0 && unfinished > 0;
+  if (!hasMissed && displaced.length === 0) {
+    return "There's no unfinished work and every planned session still fits your week, so your plan stays as it is.";
   }
+  const sentences: string[] = [];
 
-  const partial = missed.filter((s) => s.status === "partial").length;
-  const what =
-    partial === 0
-      ? `You missed ${plural(missed.length, "session")}`
-      : partial === missed.length
-        ? `You only partly finished ${plural(missed.length, "session")}`
-        : `You missed or only partly finished ${plural(missed.length, "session")}`;
-  const names = [...new Set(missed.map((s) => taskTitles.get(s.taskId) ?? "a task"))];
-  const nameList = names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
-  const sentences = [`${what} (${nameList}), leaving ${formatMinutes(unfinished)} unfinished.`];
+  if (hasMissed) sentences.push(missedSentence(missed, unfinished, taskTitles));
+  if (displaced.length > 0) {
+    const reasons = [...new Set(displaced.map((d) => d.reason))];
+    const reasonList = reasons.length <= 2 ? reasons.join(" and ") : `${reasons.slice(0, 2).join(", ")} and more`;
+    sentences.push(
+      `${plural(displaced.length, "planned session")} no longer ${displaced.length === 1 ? "fits" : "fit"} your week (${reasonList}).`,
+    );
+  }
 
   const newDates = [...added.map((s) => s.date), ...moved.map((m) => m.to.date)];
   if (strategy === "gaps") {
-    if (added.length > 0) {
+    if (newDates.length > 0) {
       sentences.push(
-        `StudyFlow fitted it into free time on ${listDates(added.map((s) => s.date))}` +
-          (new Set(added.map((s) => s.date)).size > 1 ? ", spreading it out rather than piling it onto one day," : ",") +
+        `StudyFlow fitted the work into free time on ${listDates(newDates)}` +
+          (new Set(newDates).size > 1 ? ", spreading it out rather than piling it onto one day," : ",") +
           " without moving any of your other sessions.",
       );
     }
@@ -238,4 +306,17 @@ function explain(args: {
     );
   }
   return sentences.join(" ");
+}
+
+function missedSentence(missed: ExistingSession[], unfinished: number, taskTitles: Map<string, string>): string {
+  const partial = missed.filter((s) => s.status === "partial").length;
+  const what =
+    partial === 0
+      ? `You missed ${plural(missed.length, "session")}`
+      : partial === missed.length
+        ? `You only partly finished ${plural(missed.length, "session")}`
+        : `You missed or only partly finished ${plural(missed.length, "session")}`;
+  const names = [...new Set(missed.map((s) => taskTitles.get(s.taskId) ?? "a task"))];
+  const nameList = names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return `${what} (${nameList}), leaving ${formatMinutes(unfinished)} unfinished.`;
 }

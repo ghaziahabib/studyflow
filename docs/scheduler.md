@@ -195,6 +195,15 @@ in two stages:
    aren't fixed are re-planned with the normal planner, still one session per day for the affected
    task (two if a deadline requires it).
 
+**A changed week counts too.** If a flexible future session now clashes with the week (a new
+blocked event such as "family function Saturday 2–8pm", a new rest day, or changed study times),
+`displacedSessions()` finds it and its work is re-placed exactly like missed work, reported as
+*moved*. "I can't study today" is just a blocked event from now until midnight.
+
+**Sessions nobody marked.** The app never marks a session missed by itself. A past session still
+marked "planned" is assumed done (its minutes count towards the task, and if it was earlier today,
+towards today's daily limit), and the preview says how many such sessions there are.
+
 Fixed and manual sessions never move in either stage. The result is a **diff** (added / moved /
 removed / unchanged) plus a paragraph built from the data, with no AI:
 
@@ -242,6 +251,6 @@ The engine never breaks a limit to squeeze work in. It reports the minutes that 
 | `priority.ts` | step 2 |
 | `split.ts` | step 3 |
 | `plan.ts` | steps 4–5, `generatePlan()` |
-| `reschedule.ts` | `rescheduleMissed()` and its explanation |
+| `reschedule.ts` | `rescheduleMissed()`, `displacedSessions()` and the explanation |
 | `explain.ts` | the human-readable reasons |
 | `scheduler.test.ts` | the tests: availability and blocked time, limits and buffer, deadlines, splitting, variety, fixed sessions, spreading missed work, impossible workloads, determinism |

@@ -53,6 +53,8 @@ function data(extra: Partial<PlanData> = {}): PlanData {
     availability: [1, 2, 3, 4, 5, 6].map((d) => slot(d)),
     blocked: [],
     sessions: [],
+    pastPlanned: [],
+    unhandled: [],
     pastPapers: [],
     ...extra,
   };
@@ -152,9 +154,11 @@ describe("timetable helpers", () => {
   });
 
   it("reads the view and date from the URL, defaulting to this week", () => {
-    expect(parseTimetableParams({}, TODAY)).toEqual({ view: "week", date: TODAY });
-    expect(parseTimetableParams({ view: "day", date: "2026-12-10" }, TODAY)).toEqual({ view: "day", date: "2026-12-10" });
-    expect(parseTimetableParams({ view: "month", date: "2026-02-30" }, TODAY)).toEqual({ view: "week", date: TODAY });
+    expect(parseTimetableParams({}, TODAY)).toEqual({ view: "week", date: TODAY, status: "all" });
+    expect(parseTimetableParams({ view: "day", date: "2026-12-10" }, TODAY)).toMatchObject({ view: "day", date: "2026-12-10" });
+    expect(parseTimetableParams({ view: "month", date: "2026-02-30" }, TODAY)).toMatchObject({ view: "week", date: TODAY });
+    expect(parseTimetableParams({ view: "history", status: "missed" }, TODAY)).toMatchObject({ view: "history", status: "missed" });
+    expect(parseTimetableParams({ view: "history", status: "nope" }, TODAY).status).toBe("all");
     expect(parseTimetableParams({ date: ["2026-12-20", "x"] }, TODAY).date).toBe("2026-12-20");
   });
 
@@ -163,6 +167,7 @@ describe("timetable helpers", () => {
     expect(timetableHref("week", "2026-12-14", TODAY)).toBe("/app/timetable?date=2026-12-14");
     expect(timetableHref("day", TODAY, TODAY)).toBe("/app/timetable?view=day");
     expect(timetableHref("day", "2026-12-08", TODAY)).toBe("/app/timetable?view=day&date=2026-12-08");
+    expect(timetableHref("history", "2026-12-08", TODAY)).toBe("/app/timetable?view=history");
   });
 
   it("knows which blocked events apply on a date", () => {

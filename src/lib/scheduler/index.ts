@@ -4,7 +4,8 @@
  * See docs/scheduler.md for how it works.
  */
 export { generatePlan } from "./plan";
-export { rescheduleMissed, isFlexibleFutureSession } from "./reschedule";
+export { rescheduleMissed, isFlexibleFutureSession, displacedSessions, clashReason } from "./reschedule";
+export type { DisplacedSession } from "./reschedule";
 export { effectiveDueDate, scoreTask, urgencyFactor, pastPaperFactor } from "./priority";
 export { splitIntoSessions, sessionLengthFor } from "./split";
 export { isKeptSession } from "./free-time";

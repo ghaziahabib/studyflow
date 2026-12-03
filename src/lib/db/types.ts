@@ -109,6 +109,8 @@ export type StudySession = {
   /** Kind of study; planned sessions copy their task's type. */
   type: TaskType;
   plan_batch_id: string | null;
+  /** A missed/partial session whose unfinished work has been rescheduled. */
+  replanned: boolean;
 } & Timestamps;
 
 /** One saved plan (append-only). Its id is generated with the preview. */
@@ -120,6 +122,24 @@ export type PlanBatch = {
   sessions_removed: number;
   created_at: string;
 };
+
+/** What mark_session() returns: the task after the change, and the session's previous state (for undo). */
+export type MarkSessionResult = {
+  task_id: string;
+  task_title: string;
+  task_status: TaskStatus;
+  minutes_completed: number;
+  estimated_minutes: number;
+  confidence: number | null;
+  /** Minutes this session now counts (null for missed/planned). */
+  actual_minutes: number | null;
+  previous_status: SessionStatus;
+  previous_actual: number | null;
+};
+
+export type ApplyRescheduleResult =
+  | { status: "applied"; added: number; moved: number; removed: number }
+  | { status: "duplicate" };
 
 /** What save_plan() returns. */
 export type SavePlanResult =
@@ -183,6 +203,30 @@ export type Database = {
           p_sessions: { task_id: string; date: string; start_time: string; duration_minutes: number }[];
         };
         Returns: SavePlanResult;
+      };
+      mark_session: {
+        Args: {
+          p_session_id: string;
+          p_status: SessionStatus;
+          p_actual: number | null;
+          p_note: string | null;
+          p_today: string;
+          p_now: string;
+        };
+        Returns: MarkSessionResult;
+      };
+      apply_reschedule: {
+        Args: {
+          p_batch_id: string;
+          p_today: string;
+          p_now: string;
+          p_add: { task_id: string; date: string; start_time: string; duration_minutes: number }[];
+          p_move: { id: string; date: string; start_time: string; duration_minutes: number }[];
+          p_remove: string[];
+          p_handled: string[];
+          p_block: { title: string; date: string; start_time: string } | null;
+        };
+        Returns: ApplyRescheduleResult;
       };
     };
     Enums: { [_ in never]: never };

@@ -2,13 +2,16 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { io } from "next/cache";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { AdjustPlanBanner } from "@/components/plan/reschedule";
 import { WhyThisPlan } from "@/components/plan/why-this-plan";
+import { HistoryView } from "@/components/timetable/history-view";
 import { TimetableView } from "@/components/timetable/timetable-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, nowInTimeZone } from "@/lib/dates";
-import { getPlanData, getSessionsBetween } from "@/lib/db/queries";
-import { toPlanInput } from "@/lib/plan/engine-input";
+import { getPastSessions, getPlanData, getSessionsBetween } from "@/lib/db/queries";
+import { hasStarted, toPlanInput } from "@/lib/plan/engine-input";
 import { priorityRows } from "@/lib/plan/preview";
+import { adjustmentSummary, findAdjustments } from "@/lib/plan/reschedule-view";
 import { parseTimetableParams, timetableHref, weekDates, weekStart } from "@/lib/plan/timetable";
 import { generatePlan } from "@/lib/scheduler";
 import { getTimeZone } from "@/lib/time.server";
@@ -32,17 +35,36 @@ async function TimetableData({ searchParams }: { searchParams: PageProps<"/app/t
   await io();
   const now = nowInTimeZone(timeZone);
   const today = now.date;
+  const { view, date, status } = parseTimetableParams(params, today);
 
-  const { view, date } = parseTimetableParams(params, today);
+  if (view === "history") {
+    const [past, planData] = await Promise.all([getPastSessions(today), getPlanData(today)]);
+    return (
+      <HistoryView
+        sessions={past.filter((s) => hasStarted(s, today, now.time))}
+        tasks={planData.tasks}
+        subjects={planData.subjects}
+        initialStatus={status}
+        links={{
+          week: timetableHref("week", today, today),
+          day: timetableHref("day", today, today),
+          history: timetableHref("history", today, today),
+        }}
+      />
+    );
+  }
+
   const days = view === "day" ? [date] : weekDates(weekStart(date));
   const [sessions, planData] = await Promise.all([
     getSessionsBetween(days[0], days[days.length - 1]),
     getPlanData(today),
   ]);
 
-  // "Why this plan?" uses the engine's priority scores for the current data.
-  // It's pure and fast, so it's simply recomputed on each visit.
-  const priorities = priorityRows(generatePlan(toPlanInput(planData, today, now.time)).priorities, planData);
+  // The engine is pure and fast, so the banner check and "Why this plan?"
+  // scores are simply recomputed from the current data on each visit.
+  const input = toPlanInput(planData, today, now.time);
+  const summary = adjustmentSummary(findAdjustments(planData, input));
+  const priorities = priorityRows(generatePlan(input).priorities, planData);
 
   const step = view === "day" ? 1 : 7;
   const links = {
@@ -51,14 +73,17 @@ async function TimetableData({ searchParams }: { searchParams: PageProps<"/app/t
     today: timetableHref(view, today, today),
     week: timetableHref("week", date, today),
     day: timetableHref("day", view === "day" ? date : days.includes(today) ? today : days[0], today),
+    history: timetableHref("history", date, today),
   };
 
   return (
     <div className="flex flex-col gap-8">
+      {summary && <AdjustPlanBanner summary={summary} />}
       <TimetableView
         view={view}
         days={days}
         today={today}
+        nowTime={now.time}
         sessions={sessions}
         blocked={planData.blocked}
         tasks={planData.tasks}

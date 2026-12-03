@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  clashReason,
+  displacedSessions,
   generatePlan,
   isKeptSession,
   pastPaperFactor,
@@ -460,7 +462,7 @@ describe("rescheduleMissed", () => {
   it("explains when nothing was missed", () => {
     const result = rescheduleMissed({ ...baseInput(), missedSessionIds: [] });
     expect(result.diff.added).toEqual([]);
-    expect(result.explanation).toMatch(/no unfinished work/);
+    expect(result.explanation).toMatch(/no unfinished work and every planned session still fits/);
   });
 });
 
@@ -544,3 +546,107 @@ describe("determinism", () => {
     expectValidPlan(input, generatePlan(input));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Adapting to a changed week (blocked time added after planning)
+// ---------------------------------------------------------------------------
+
+/** The plan after applying a reschedule diff: kept sessions, moved ones at their new time, added ones. */
+function planAfter(input: PlanInput, result: ReturnType<typeof rescheduleMissed>) {
+  const removed = new Set(result.diff.removed.map((r) => r.id));
+  const moved = new Map(result.diff.moved.map((m) => [m.sessionId, m.to]));
+  const live = input.existingSessions
+    .filter((s) => s.status !== "missed" && !removed.has(s.id) && s.date >= input.today)
+    .map((s) => {
+      const to = moved.get(s.id);
+      return to ? { ...s, date: to.date, start: to.start, durationMinutes: to.durationMinutes } : s;
+    });
+  return [...live, ...result.diff.added.map((a, i) => session(`new-${i}`, { taskId: a.taskId, subjectId: a.subjectId, date: a.date, start: a.start, durationMinutes: a.durationMinutes }))];
+}
+
+function expectWithinLimits(input: PlanInput, sessions: ExistingSession[]) {
+  const byDay = new Map<string, number>();
+  for (const s of sessions) byDay.set(s.date, (byDay.get(s.date) ?? 0) + (s.status === "planned" ? s.durationMinutes : (s.actualMinutes ?? 0)));
+  for (const [date, minutes] of byDay) expect(minutes, `${date} over the daily limit`).toBeLessThanOrEqual(input.profile.maxDailyMinutes);
+}
+
+describe("rescheduleMissed: a changed week", () => {
+  // Saturday 12 Dec gets a family function 14:00-20:00. Two flexible sessions
+  // and one fixed session were planned in that window.
+  const sat = day(5);
+  const family: BlockedEvent = { id: "fam", title: "Family function", weekday: null, date: sat, start: "14:00", end: "20:00" };
+  const existing = [
+    session("flex-1", { taskId: "t1", date: sat, start: "16:00" }),
+    session("flex-2", { taskId: "t2", subjectId: "physics", date: sat, start: "17:00" }),
+    session("fixed", { taskId: "t1", date: sat, start: "18:00", isFixed: true }),
+    session("other", { taskId: "t1", date: day(1), start: "16:00" }),
+  ];
+  const input = {
+    ...baseInput({
+      profile: { maxDailyMinutes: 120, sessionMinutes: 45, breakMinutes: 10, bufferPercent: 0, restDays: [] },
+      availability: everyDay("14:00", "20:00"),
+      blocked: [family],
+      existingSessions: existing,
+      tasks: [task("t1", { estimatedMinutes: 135, deadline: day(10) }), task("t2", { subjectId: "physics", estimatedMinutes: 45, deadline: day(10) })],
+    }),
+    missedSessionIds: [],
+  };
+
+  it("finds the flexible sessions that clash, and why", () => {
+    expect(displacedSessions(input).map((d) => [d.session.id, d.reason])).toEqual([
+      ["flex-1", "Family function"],
+      ["flex-2", "Family function"],
+    ]);
+    const rest = { ...input, profile: { ...input.profile, restDays: [weekdayOfDate(day(1))] } };
+    expect(clashReason(existing[3], rest)).toBe("a rest day");
+    expect(clashReason({ ...existing[3], start: "21:00" }, input)).toBe("outside your study times");
+    expect(clashReason(existing[3], input)).toBeNull();
+  });
+
+  it("moves clashing sessions to free days, leaving fixed and other sessions alone", () => {
+    const result = rescheduleMissed(input);
+    expect(result.strategy).toBe("gaps");
+    expect(result.diff.moved.map((m) => m.sessionId).sort()).toEqual(["flex-1", "flex-2"]);
+    expect(result.diff.moved.every((m) => m.to.date !== sat)).toBe(true);
+    expect(result.diff.removed).toEqual([]);
+    expect(result.diff.unchanged).toBe(1); // "other"
+    const after = planAfter(input, result);
+    expect(after.find((s) => s.id === "fixed")).toMatchObject({ date: sat, start: "18:00" });
+    expectWithinLimits(input, after);
+    // Nothing new lands in the blocked window.
+    for (const m of result.diff.moved) expect(m.to.date === sat && m.to.start < "20:00" && m.to.end > "14:00").toBe(false);
+    expect(result.explanation).toMatch(/^2 planned sessions no longer fit your week \(Family function\)\. StudyFlow fitted the work/);
+    expect(result.explanation).toMatch(/Your 1 fixed or manual session was not touched\./);
+  });
+
+  it("spreads a missed session's minutes over several days within the daily limit", () => {
+    const missed = session("m", { taskId: "big", subjectId: "chemistry", date: day(-1), start: "16:00", durationMinutes: 135, status: "missed" });
+    const fixedTomorrow = session("fx", { taskId: "big", subjectId: "chemistry", date: day(1), start: "16:00", isFixed: true, durationMinutes: 60 });
+    const busy = [0, 1, 2, 3].map((i) => session(`p${i}`, { taskId: "t1", date: day(i), start: "18:00", durationMinutes: 45 }));
+    const missedInput = {
+      ...baseInput({
+        profile: { maxDailyMinutes: 120, sessionMinutes: 45, breakMinutes: 10, bufferPercent: 0, restDays: [] },
+        existingSessions: [missed, fixedTomorrow, ...busy],
+        tasks: [
+          task("big", { subjectId: "chemistry", estimatedMinutes: 195, deadline: day(10) }),
+          task("t1", { estimatedMinutes: 180, deadline: day(10) }),
+        ],
+      }),
+      missedSessionIds: ["m"],
+    };
+    const result = rescheduleMissed(missedInput);
+    const added = result.diff.added.filter((s) => s.taskId === "big");
+    expect(added.reduce((sum, s) => sum + s.durationMinutes, 0)).toBe(135);
+    expect(new Set(added.map((s) => s.date)).size).toBe(added.length); // one per day
+    expect(added.length).toBeGreaterThanOrEqual(3);
+    // Tomorrow already has this task's fixed session, and spreading allows one per task per day.
+    expect(added.filter((s) => s.date === day(1))).toHaveLength(0);
+    const after = planAfter(missedInput, result);
+    expect(after.find((s) => s.id === "fx")).toMatchObject({ date: day(1), start: "16:00" });
+    expectWithinLimits(missedInput, after);
+  });
+});
+
+function weekdayOfDate(date: string) {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}

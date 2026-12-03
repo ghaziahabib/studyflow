@@ -7,7 +7,10 @@ import { minutesOfDay, toHHMM } from "@/lib/clock";
 import { addDays, isIsoDate, weekdayOf } from "@/lib/dates";
 import type { BlockedEvent, StudySession } from "@/lib/db/types";
 
-export type TimetableView = "week" | "day";
+export type TimetableView = "week" | "day" | "history";
+
+export type HistoryStatus = "all" | "completed" | "partial" | "missed" | "planned";
+const HISTORY_STATUSES: HistoryStatus[] = ["all", "completed", "partial", "missed", "planned"];
 
 /** Monday of the week containing `date` (weeks run Monday to Sunday). */
 export function weekStart(date: string): string {
@@ -23,15 +26,22 @@ export function weekDates(monday: string): string[] {
 export function parseTimetableParams(
   params: Record<string, string | string[] | undefined>,
   today: string,
-): { view: TimetableView; date: string } {
+): { view: TimetableView; date: string; status: HistoryStatus } {
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const view = first(params.view) === "day" ? "day" : "week";
+  const rawView = first(params.view);
+  const view: TimetableView = rawView === "day" || rawView === "history" ? rawView : "week";
   const raw = first(params.date);
-  return { view, date: raw && isIsoDate(raw) ? raw : today };
+  const rawStatus = first(params.status) as HistoryStatus | undefined;
+  return {
+    view,
+    date: raw && isIsoDate(raw) ? raw : today,
+    status: rawStatus && HISTORY_STATUSES.includes(rawStatus) ? rawStatus : "all",
+  };
 }
 
 /** Link to a view of the timetable. Today's week/day gets the clean URL. */
 export function timetableHref(view: TimetableView, date: string, today: string): string {
+  if (view === "history") return "/app/timetable?view=history";
   const query = new URLSearchParams();
   if (view === "day") query.set("view", "day");
   const isCurrent = view === "day" ? date === today : weekStart(date) === weekStart(today);

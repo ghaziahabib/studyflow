@@ -4,7 +4,7 @@ import { Progress } from "@/components/ui/progress";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatMinutes } from "@/lib/duration";
 import { TASK_TYPE_LABELS } from "@/lib/labels";
-import type { PlanPreview as Preview } from "@/lib/plan/preview";
+import type { PlanPreview as Preview, PreviewProblem } from "@/lib/plan/preview";
 import { WhyThisPlan } from "./why-this-plan";
 
 /** The body of the "Generate my plan" dialog. Pure markup. */
@@ -50,41 +50,7 @@ export function PlanPreview({ preview }: { preview: Preview }) {
         </p>
       </section>
 
-      {preview.problems.length > 0 && (
-        <section
-          aria-labelledby="problems-heading"
-          className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4"
-        >
-          <h3 id="problems-heading" className="flex items-center gap-2 font-semibold text-destructive">
-            <TriangleExclamationPoint className="size-4" aria-hidden />
-            {preview.problems.length === 1 ? "1 task can't" : `${preview.problems.length} tasks can't`} be fully planned
-          </h3>
-          <ul className="mt-3 flex flex-col gap-3">
-            {preview.problems.map((p) => (
-              <li key={p.taskId} className="flex gap-2 text-sm">
-                <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.colour }} aria-hidden />
-                <div>
-                  <p className="font-medium">
-                    {p.title} <span className="font-normal text-muted-foreground">· {p.subjectName}</span>
-                  </p>
-                  <p className="text-muted-foreground">{p.reason}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm">
-            To fix this:{" "}
-            <Link href="/app/settings" className="font-medium text-primary underline-offset-4 hover:underline">
-              add study time
-            </Link>
-            , or on{" "}
-            <Link href="/app/tasks" className="font-medium text-primary underline-offset-4 hover:underline">
-              Tasks
-            </Link>{" "}
-            move the deadline or lower the estimate.
-          </p>
-        </section>
-      )}
+      <ProblemList problems={preview.problems} />
 
       {preview.days.length > 0 && (
         <section aria-labelledby="sessions-heading" className="flex flex-col gap-4">
@@ -134,5 +100,42 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
       <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
     </div>
+  );
+}
+
+/** Work that can't fit before its deadline, with what to do about it. */
+export function ProblemList({ problems, title }: { problems: PreviewProblem[]; title?: string }) {
+  if (problems.length === 0) return null;
+  return (
+    <section aria-labelledby="problems-heading" className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
+      <h3 id="problems-heading" className="flex items-center gap-2 font-semibold text-destructive">
+        <TriangleExclamationPoint className="size-4" aria-hidden />
+        {title ?? `${problems.length === 1 ? "1 task can't" : `${problems.length} tasks can't`} be fully planned`}
+      </h3>
+      <ul className="mt-3 flex flex-col gap-3">
+        {problems.map((p) => (
+          <li key={p.taskId} className="flex gap-2 text-sm">
+            <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.colour }} aria-hidden />
+            <div>
+              <p className="font-medium">
+                {p.title} <span className="font-normal text-muted-foreground">· {p.subjectName}</span>
+              </p>
+              <p className="text-muted-foreground">{p.reason}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-sm">
+        To fix this:{" "}
+        <Link href="/app/settings" className="font-medium text-primary underline-offset-4 hover:underline">
+          add study time
+        </Link>
+        , or on{" "}
+        <Link href="/app/tasks" className="font-medium text-primary underline-offset-4 hover:underline">
+          Tasks
+        </Link>{" "}
+        move the deadline or lower the estimate.
+      </p>
+    </section>
   );
 }
